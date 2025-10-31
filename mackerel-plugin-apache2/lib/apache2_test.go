@@ -74,12 +74,57 @@ Scoreboard: W_.__...........................`
 	found := re.FindStringSubmatch(ts.URL)
 	assert.EqualValues(t, len(found), 5, fmt.Sprintf("Test stub uri format is changed. %s", ts.URL))
 
-	host := found[2]
+	apache2 := Apache2Plugin{}
+	apache2.Host = found[2]
 	port, _ := strconv.Atoi(found[3])
-	path := found[4]
-	header := []string{fmt.Sprintf("Host: %s", found[2]), "X-Text-Header: test"}
+	apache2.Port = uint16(port)
+	apache2.Path = found[4]
+	apache2.Header = []string{fmt.Sprintf("Host: %s", found[2]), "X-Text-Header: test"}
 
-	ret, err := getApache2Metrics(host, uint16(port), path, header)
+	ret, err := getApache2Metrics(apache2)
+	assert.Nil(t, err)
+	assert.NotNil(t, ret)
+	assert.NotEmpty(t, ret)
+	assert.Contains(t, ret, "Total Accesses")
+	assert.Contains(t, ret, "Total kBytes")
+	assert.Contains(t, ret, "Uptime")
+	assert.Contains(t, ret, "BusyWorkers")
+	assert.Contains(t, ret, "IdleWorkers")
+	assert.Contains(t, ret, "Scoreboard")
+}
+
+func TestGetApache2MetricsWithSSL(t *testing.T) {
+	stub := `Total Accesses: 668
+Total kBytes: 2789
+CPULoad: .000599374
+Uptime: 171846
+ReqPerSec: .0038872
+BytesPerSec: 16.6192
+BytesPerReq: 4275.35
+BusyWorkers: 1
+IdleWorkers: 3
+Scoreboard: W_.__...........................`
+
+	ts := httptest.NewTLSServer(
+		http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprintln(w, stub)
+			}))
+	defer ts.Close()
+	re, _ := regexp.Compile("([a-z]+)://([A-Za-z0-9.]+):([0-9]+)(.*)")
+	found := re.FindStringSubmatch(ts.URL)
+	assert.EqualValues(t, len(found), 5, fmt.Sprintf("Test stub uri format is changed. %s", ts.URL))
+
+	apache2 := Apache2Plugin{}
+	apache2.Host = found[2]
+	port, _ := strconv.Atoi(found[3])
+	apache2.Port = uint16(port)
+	apache2.Path = found[4]
+	apache2.Header = []string{fmt.Sprintf("Host: %s", found[2]), "X-Text-Header: test"}
+	apache2.HTTPS = true
+	apache2.Insecure = true
+
+	ret, err := getApache2Metrics(apache2)
 	assert.Nil(t, err)
 	assert.NotNil(t, ret)
 	assert.NotEmpty(t, ret)
