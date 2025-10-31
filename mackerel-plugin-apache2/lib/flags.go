@@ -12,6 +12,20 @@ var flags = []cli.Flag{
 	cliTempFile,
 	cliMetricKerPrefix,
 	cliLabelPrefix,
+	cliHTTPS,
+	cliInsecure,
+}
+
+var cliHTTPS = cli.BoolFlag{
+	Name:   "https, S",
+	Usage:  "Use https to access apache.",
+	EnvVar: "ENVVAR_HTTPS",
+}
+
+var cliInsecure = cli.BoolFlag{
+	Name:   "insecure, k",
+	Usage:  "Skip certificate verification.",
+	EnvVar: "ENVVAR_INSECURE",
 }
 
 var cliHTTPHost = cli.StringFlag{

@@ -1,6 +1,7 @@
 package mpapache2
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,8 @@ type Apache2Plugin struct {
 	Tempfile    string
 	Prefix      string
 	LabelPrefix string
+	HTTPS       bool
+	Insecure    bool
 }
 
 // MetricKeyPrefix interface for PluginWithPrefix
@@ -101,6 +104,8 @@ func doMain(c *cli.Context) error {
 	apache2.Header = c.StringSlice("header")
 	apache2.Prefix = c.String("metric-key-prefix")
 	apache2.LabelPrefix = c.String("metric-label-prefix")
+	apache2.HTTPS = c.Bool("https")
+	apache2.Insecure = c.Bool("insecure")
 
 	helper := mp.NewMackerelPlugin(apache2)
 	helper.Tempfile = c.String("tempfile")
@@ -111,7 +116,7 @@ func doMain(c *cli.Context) error {
 
 // FetchMetrics fetch the metrics
 func (c Apache2Plugin) FetchMetrics() (map[string]interface{}, error) {
-	data, err := getApache2Metrics(c.Host, c.Port, c.Path, c.Header)
+	data, err := getApache2Metrics(c)
 	if err != nil {
 		return nil, err
 	}
@@ -185,13 +190,17 @@ func parseApache2Status(str string, p *map[string]interface{}) error {
 }
 
 // Getting apache2 status from server-status module data.
-func getApache2Metrics(host string, port uint16, path string, header []string) (string, error) {
-	uri := "http://" + host + ":" + strconv.FormatUint(uint64(port), 10) + path
+func getApache2Metrics(c Apache2Plugin) (string, error) {
+	scheme := "http"
+	if c.HTTPS {
+		scheme = "https"
+	}
+	uri := scheme + "://" + c.Host + ":" + strconv.FormatUint(uint64(c.Port), 10) + c.Path
 	req, err := http.NewRequest("GET", uri, nil)
 	if err != nil {
 		return "", err
 	}
-	for _, h := range header {
+	for _, h := range c.Header {
 		kv := strings.SplitN(h, ":", 2)
 		var k, v string
 		k = strings.TrimSpace(kv[0])
@@ -210,7 +219,12 @@ func getApache2Metrics(host string, port uint16, path string, header []string) (
 		req.Header.Set("User-Agent", "mackerel-plugin-apache2")
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	tr := &http.Transport{
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: c.Insecure},
+	}
+	client := &http.Client{Transport: tr}
+
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}
